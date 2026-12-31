@@ -10,7 +10,7 @@ def read(fname):
 
 
 class PyTest(TestCommand):
-    user_options = [("pytest-args=", "a", "Arguments to pass to py.test")]
+    user_options = [("pytest-args=", "a", "Arguments to pass to py.test")]  # noqa: RUF012
 
     def initialize_options(self):
         super().initialize_options()

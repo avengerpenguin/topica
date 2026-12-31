@@ -26,7 +26,7 @@ def fetch(iri):
 
 
 def translate(graph):
-    rule_store, rule_graph, network = SetupRuleStore(makeNetwork=True)
+    _rule_store, _rule_graph, network = SetupRuleStore(makeNetwork=True)
     rules = HornFromN3(
         os.path.join(os.path.dirname(os.path.realpath(__file__)), "rules.n3")
     )
