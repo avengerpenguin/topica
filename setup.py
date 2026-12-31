@@ -31,13 +31,20 @@ class PyTest(TestCommand):
 
 os.environ.setdefault("DEBUG", "true")
 setup(
-    name="topica",
-    version="0.0.0",
-    url="http://github.com/avengerpenguin/topica",
-    license="GPL v3",
-    author="Ross Fenning",
-    author_email="github@rossfenning.co.uk",
-    packages=["topica"],
-    tests_require=["pytest"],
-    cmdclass={"test": PyTest},
+    name = "topica",
+    version = "0.0.0",
+    url = "http://github.com/avengerpenguin/topica",
+    license = 'GPL v3',
+
+    author = 'Ross Fenning',
+    author_email = 'github@rossfenning.co.uk',
+
+    packages = ['topica'],
+    package_data={
+        '': ['templates/*.html'],
+    },
+
+    tests_require=['pytest'],
+    cmdclass = {'test': PyTest},
+
 )

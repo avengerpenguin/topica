@@ -7,6 +7,8 @@ from FuXi.Rete.RuleStore import SetupRuleStore
 from FuXi.Rete.Util import generateTokenSet
 from rdflib import Graph, Namespace, URIRef
 from rdflib_django import utils
+from celery import shared_task
+from SPARQLWrapper import SPARQLWrapper, JSON
 
 from .models import Item
 
@@ -18,10 +20,27 @@ def fetch(iri):
     print(f"Fetching {iri} to create initial graph.")
     graph = Graph(identifier=iri)
     graph.parse(iri)
-    if "http://www.bbc.co.uk/programmes/" in iri:
-        graph.parse(iri + ".rdf")
-        graph.add((URIRef(iri), FOAF.primaryTopic, URIRef(iri + "#programme")))
-    print(f"Created graph of length {len(graph)} for entity {iri}")
+    if 'http://www.bbc.co.uk/programmes/' in iri:
+        graph.parse(iri + '.rdf')
+        graph.add((URIRef(iri), FOAF.primaryTopic, URIRef(iri + '#programme')))
+
+
+    dbpedia = SPARQLWrapper("http://dbpedia.org/sparql")
+    dbpedia.setQuery("""
+            PREFIX dbo: <http://dbpedia.org/ontology/>
+            PREFIX owl: <http://www.w3.org/2002/07/owl#>
+            SELECT ?dbpediaEntity
+            WHERE {{
+                    ?dbpediaEntity dbo:wikiPageExternalLink <{iri}> .
+             }}
+        """.format(iri=iri))
+    dbpedia.setReturnFormat(JSON)
+    results = dbpedia.query().convert()
+    for result in results["results"]["bindings"]:
+        graph.parse(result["dbpediaEntity"]["value"])
+
+    print('Created graph of length {} for entity {}'.format(len(graph), iri))
+
     return graph
 
 
@@ -40,11 +59,13 @@ def translate(graph):
     return graph + closure_delta
 
 
-def enrich(graph):
-    tag_iris = [
-        row.iri
-        for row in graph.query(
-            """
+def pre_enrich(graph):
+    return graph
+
+
+def post_enrich(graph):
+    tag_iris = [row.iri for row in graph.query(
+        """
             PREFIX topica: <http://example.com/topica/>
 
             SELECT DISTINCT ?iri ?name
@@ -73,7 +94,7 @@ def enrich(graph):
 @shared_task
 def ingest(iri):
     graph = utils.get_named_graph(iri)
-    graph.bind("topica", "http://example.com/topica/")
-    graph += enrich(translate(fetch(iri)))
+    graph.bind('topica', 'http://example.com/topica/')
+    graph += post_enrich(translate(pre_enrich(fetch(iri))))
 
     return Item.get_or_create(iri)
