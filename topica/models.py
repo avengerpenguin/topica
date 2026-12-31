@@ -1,12 +1,11 @@
-# -*- coding: utf-8 -*-
-from __future__ import print_function
-from django.db import models
 import itertools
-from rdflib import URIRef, Namespace, RDFS
 from collections import Counter
 from rdflib_django import utils
 from expiringdict import ExpiringDict
 
+from django.db import models
+from rdflib import RDFS, Namespace, URIRef
+from rdflib_django import utils
 
 TOPICA = Namespace('http://example.com/topica/')
 distance_cache = ExpiringDict(max_len=1000000, max_age_seconds=300)
@@ -38,21 +37,20 @@ def distance(a, b):
 
 
 class Tag(dict):
-
     def __init__(self, iri, name):
-        self['iri'] = iri
-        self['name'] = name
+        self["iri"] = iri
+        self["name"] = name
 
     def __hash__(self):
-        return hash(self['iri'] + self['name'])
+        return hash(self["iri"] + self["name"])
 
 
 class Item(models.Model):
     iri = models.CharField(max_length=255, unique=True)
-    cluster = models.ForeignKey('Cluster')
+    cluster = models.ForeignKey("Cluster")
 
     def __init__(self, *args, **kwargs):
-        super(Item, self).__init__(*args, **kwargs)
+        super().__init__(*args, **kwargs)
         self.graph = utils.get_named_graph(self.iri)
 
     @classmethod
@@ -68,16 +66,19 @@ class Item(models.Model):
 
     @property
     def title(self):
-        titles = list(self.graph.objects(
-            subject=URIRef(self.iri), predicate=RDFS.label))
+        titles = list(
+            self.graph.objects(subject=URIRef(self.iri), predicate=RDFS.label)
+        )
         if titles:
             return titles[0]
         else:
-            return 'UNKNOWN_TITLE'
+            return "UNKNOWN_TITLE"
 
     def get_tags(self):
-        return {Tag(name=str(row.name), iri=str(row.iri)) for row in self.graph.query(
-            """
+        return {
+            Tag(name=str(row.name), iri=str(row.iri))
+            for row in self.graph.query(
+                """
             PREFIX topica: <http://example.com/topica/>
 
             SELECT DISTINCT ?iri ?name
@@ -85,7 +86,10 @@ class Item(models.Model):
                 ?entity topica:tag ?iri .
                 ?iri    rdfs:label ?name .
             }
-            """, initBindings={'entity': URIRef(self.iri)})}
+            """,
+                initBindings={"entity": URIRef(self.iri)},
+            )
+        }
 
     def get_distance(self, item):
         return distance(self, item)
@@ -94,19 +98,21 @@ class Item(models.Model):
         try:
             self.cluster
         except Cluster.DoesNotExist:
-            print('Item {} has no cluster, so placing in its own singleton cluster.'.format(
-                self.iri))
+            print(
+                "Item {} has no cluster, so placing in its own singleton cluster.".format(
+                    self.iri
+                )
+            )
             cluster = Cluster()
             cluster.save()
             self.cluster = cluster
-        super(Item, self).save(*args, **kwargs)
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.title or self.iri
 
 
 class Cluster(models.Model):
-
     def linkage(self, other_cluster):
         cache_key = (self.pk, other_cluster.pk)
         if cache_key in linkage_cache:
@@ -124,19 +130,28 @@ class Cluster(models.Model):
         n = len(self)
         if n <= 1:
             return 1.0
-        return 1.0 - ((1.0 / (n**2 - n)) * sum([distance(a, b)
-                                                for a, b in itertools.product(self, repeat=2)
-                                                if not a == b]))
+        return 1.0 - (
+            (1.0 / (n**2 - n))
+            * sum(
+                distance(a, b)
+                for a, b in itertools.product(self, repeat=2)
+                if not a == b
+            )
+        )
 
     @classmethod
     def agglomerate(cls):
-        two_nearest = sorted([(a, b)
-                              for a in cls.objects.all()
-                              for b in cls.objects.all()
-                              if not a == b],
-                             lambda pair1, pair2: int(
-                                 10 * (pair1[0].linkage(pair1[1]) - pair2[0].linkage(pair2[1])))
-                             )[0]
+        two_nearest = sorted(
+            (
+                (a, b)
+                for a in cls.objects.all()
+                for b in cls.objects.all()
+                if not a == b
+            ),
+            lambda pair1, pair2: int(
+                10 * (pair1[0].linkage(pair1[1]) - pair2[0].linkage(pair2[1]))
+            ),
+        )[0]
 
         linkage = two_nearest[0].linkage(two_nearest[1])
 
@@ -145,8 +160,11 @@ class Cluster(models.Model):
         #         two_nearest[0], two_nearest[1], linkage))
         #     return None
 
-        print('Identified two clusters to merge: {} and {} with linkage {}'.format(
-            two_nearest[0], two_nearest[1], linkage))
+        print(
+            "Identified two clusters to merge: {} and {} with linkage {}".format(
+                two_nearest[0], two_nearest[1], linkage
+            )
+        )
 
         for item in two_nearest[1].item_set.all():
             item.cluster = two_nearest[0]
@@ -167,8 +185,9 @@ class Cluster(models.Model):
 
         """
         # Which cluster looks the most spread out?
-        least_cohesive = sorted([c for c in cls.objects.all()],
-                                key=lambda c: c.cohesion)[0]
+        least_cohesive = sorted(
+            (c for c in cls.objects.all()), key=lambda c: c.cohesion
+        )[0]
 
         cohesion = least_cohesive.cohesion
 
@@ -176,8 +195,11 @@ class Cluster(models.Model):
         #     print('Refusing to split cluster {} with cohestion {}'.format(least_cohesive, cohesion))
         #     return least_cohesive
 
-        print('Idenfitied cluster to split {} with cohestion {}'.format(
-            least_cohesive, cohesion))
+        print(
+            "Idenfitied cluster to split {} with cohestion {}".format(
+                least_cohesive, cohesion
+            )
+        )
 
         # Explode the cluster such that each item is now in a singleton cluster
         for item in list(least_cohesive):
@@ -190,17 +212,19 @@ class Cluster(models.Model):
         least_cohesive.delete()
 
     def top_tags(self):
-        return Counter(sum([list(item.get_tags()) for item in self], [])).most_common(10)
+        return Counter(
+            sum((list(item.get_tags()) for item in self), [])
+        ).most_common(10)
 
     @classmethod
     def clear_empty(cls):
         for cluster in cls.objects.all().iterator():
             if len(cluster) == 0:
-                print('Deleting empty cluster: {}'.format(cluster))
+                print(f"Deleting empty cluster: {cluster}")
                 cluster.delete()
 
     def __str__(self):
-        return 'cluster-' + str(self.pk) + ': ' + str(set(self))
+        return "cluster-" + str(self.pk) + ": " + str(set(self))
 
     def __iter__(self):
         return self.item_set.all().iterator()

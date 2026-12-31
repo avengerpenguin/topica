@@ -1,5 +1,6 @@
-import os, re, sys
-import pytest
+import os
+import sys
+
 from setuptools import setup
 from setuptools.command.test import test as TestCommand
 
@@ -9,25 +10,26 @@ def read(fname):
 
 
 class PyTest(TestCommand):
-    user_options = [('pytest-args=', 'a', "Arguments to pass to py.test")]
+    user_options = [("pytest-args=", "a", "Arguments to pass to py.test")]
 
     def initialize_options(self):
-        TestCommand.initialize_options(self)
+        super().initialize_options()
         self.pytest_args = []
 
     def finalize_options(self):
-        TestCommand.finalize_options(self)
+        super().finalize_options()
         self.test_args = []
         self.test_suite = True
 
     def run_tests(self):
-        #import here, cause outside the eggs aren't loaded
+        # import here, cause outside the eggs aren't loaded
         import pytest
+
         errno = pytest.main(self.pytest_args)
         sys.exit(errno)
 
 
-os.environ.setdefault('DEBUG', 'true')
+os.environ.setdefault("DEBUG", "true")
 setup(
     name = "topica",
     version = "0.0.0",
