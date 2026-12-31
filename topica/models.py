@@ -1,4 +1,6 @@
+import functools
 import itertools
+import operator
 from collections import Counter
 
 from django.db import models
@@ -82,12 +84,10 @@ class Item(models.Model):
 
     def save(self, *args, **kwargs):
         try:
-            self.cluster
+            _ = self.cluster
         except Cluster.DoesNotExist:
             print(
-                "Item {} has no cluster, so placing in its own singleton cluster.".format(
-                    self.iri
-                )
+                f"Item {self.iri} has no cluster, so placing in its own singleton cluster."
             )
             cluster = Cluster()
             cluster.save()
@@ -111,21 +111,14 @@ class Cluster(models.Model):
         return 1.0 - (
             (1.0 / (n**2 - n))
             * sum(
-                distance(a, b)
-                for a, b in itertools.product(self, repeat=2)
-                if not a == b
+                distance(a, b) for a, b in itertools.product(self, repeat=2) if a != b
             )
         )
 
     @classmethod
     def agglomerate(cls):
         two_nearest = sorted(
-            (
-                (a, b)
-                for a in cls.objects.all()
-                for b in cls.objects.all()
-                if not a == b
-            ),
+            ((a, b) for a in cls.objects.all() for b in cls.objects.all() if a != b),
             lambda pair1, pair2: int(
                 10 * (pair1[0].linkage(pair1[1]) - pair2[0].linkage(pair2[1]))
             ),
@@ -139,9 +132,7 @@ class Cluster(models.Model):
         #     return None
 
         print(
-            "Identified two clusters to merge: {} and {} with linkage {}".format(
-                two_nearest[0], two_nearest[1], linkage
-            )
+            f"Identified two clusters to merge: {two_nearest[0]} and {two_nearest[1]} with linkage {linkage}"
         )
 
         for item in two_nearest[1].item_set.all():
@@ -163,9 +154,7 @@ class Cluster(models.Model):
 
         """
         # Which cluster looks the most spread out?
-        least_cohesive = sorted(
-            (c for c in cls.objects.all()), key=lambda c: c.cohesion
-        )[0]
+        least_cohesive = min((c for c in cls.objects.all()), key=lambda c: c.cohesion)
 
         cohesion = least_cohesive.cohesion
 
@@ -173,11 +162,7 @@ class Cluster(models.Model):
         #     print('Refusing to split cluster {} with cohestion {}'.format(least_cohesive, cohesion))
         #     return least_cohesive
 
-        print(
-            "Idenfitied cluster to split {} with cohestion {}".format(
-                least_cohesive, cohesion
-            )
-        )
+        print(f"Idenfitied cluster to split {least_cohesive} with cohestion {cohesion}")
 
         # Explode the cluster such that each item is now in a singleton cluster
         for item in list(least_cohesive):
@@ -191,7 +176,9 @@ class Cluster(models.Model):
 
     def top_tags(self):
         return Counter(
-            sum((list(item.get_tags()) for item in self), [])
+            functools.reduce(
+                operator.iadd, (list(item.get_tags()) for item in self), []
+            )
         ).most_common(10)
 
     @classmethod

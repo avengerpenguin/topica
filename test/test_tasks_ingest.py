@@ -3,7 +3,6 @@ import re
 import httpretty
 import pytest
 import testypie
-from django.db import transaction
 
 from topica.tasks import ingest
 
@@ -14,12 +13,9 @@ def mock_responses(request):
         httpretty.disable()
         response = testypie.get_response(uri, http_request.headers)
         headers.update(
-            {
-                key.lower(): value
-                for key, value in response["headers"].iteritems()
-            }
+            {key.lower(): value for key, value in response["headers"].items()}
         )
-        print uri
+        print(uri)
         httpretty.enable()
         return response["code"], headers, response["body"]
 
